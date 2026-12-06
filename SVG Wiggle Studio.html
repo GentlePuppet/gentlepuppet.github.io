@@ -615,7 +615,8 @@
 
     // ---------- input ----------
     $('#load').onclick = () => load($('#src').value);
-    $('#sample').onclick = () => load(SAMPLE);
+    function loadSample() { load(SAMPLE); [1, 2, 3].forEach(addSel); refresh() }
+    $('#sample').onclick = loadSample;
     $('#file').onchange = async e => { const f = e.target.files[0]; if (f) { let t = await f.text(); const m = t.match(/<svg[\s\S]*<\/svg>/i); load(m ? m[0] : t) } e.target.value = '' };
     addEventListener('dragover', e => e.preventDefault());
     addEventListener('drop', async e => {
@@ -853,7 +854,7 @@
       btn.disabled = false;
     };
 
-    load(SAMPLE);
+    loadSample();
   </script>
 </body>
 
