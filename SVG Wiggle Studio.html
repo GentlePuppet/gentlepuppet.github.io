@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SVG Wiggle Studio</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f3f7;
+      --panel: #fff;
+      --ink: #1c1a22;
+      --mut: #6b6776;
+      --line: #dcd8e4;
+      --acc: #7037bc;
+      --onacc: #fff;
+      --chip: #eeebf4;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      color-scheme: light
+    }
+
+    @media (prefers-color-scheme:dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #0d0b11;
+        --panel: #16131c;
+        --ink: #ece9f3;
+        --mut: #9b96aa;
+        --line: #2b2735;
+        --acc: #a276f2;
+        --onacc: #0d0b11;
+        --chip: #221e2b;
+        color-scheme: dark
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #0d0b11;
+      --panel: #16131c;
+      --ink: #ece9f3;
+      --mut: #9b96aa;
+      --line: #2b2735;
+      --acc: #a276f2;
+      --onacc: #0d0b11;
+      --chip: #221e2b;
+      color-scheme: dark
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 350px;
+      height: 100%
+    }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0
+    }
+
+    .view {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+      touch-action: none
+    }
+
+    .stage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform-origin: 0 0;
+      background: #050305;
+      box-shadow: 0 0 0 1px var(--line)
+    }
+
+    .zbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-top: 1px solid var(--line);
+      background: var(--panel)
+    }
+
+    .zbar output {
+      width: 48px;
+      text-align: right;
+      color: var(--mut);
+      font-variant-numeric: tabular-nums
+    }
+
+    .view.pan,
+    .view.pan svg {
+      cursor: grab !important
+    }
+
+    .view.panning,
+    .view.panning svg {
+      cursor: grabbing !important
+    }
+
+    .stage svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%
+    }
+
+    .stage .fg {
+      cursor: crosshair
+    }
+
+    .stage .ov {
+      pointer-events: none
+    }
+
+    .panel {
+      background: var(--panel);
+      border-left: 1px solid var(--line);
+      overflow: auto;
+      padding: 14px 16px
+    }
+
+    h1 {
+      font-size: 16px;
+      margin: 0 0 10px
+    }
+
+    h3 {
+      font-size: 11px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--mut);
+      margin: 18px 0 8px
+    }
+
+    textarea {
+      width: 100%;
+      height: 84px;
+      box-sizing: border-box;
+      font: 11px ui-monospace, monospace;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 6px;
+      resize: vertical
+    }
+
+    button,
+    .btn {
+      font: inherit;
+      background: var(--chip);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer
+    }
+
+    button:hover,
+    .btn:hover {
+      border-color: var(--acc)
+    }
+
+    button.pri {
+      background: var(--acc);
+      color: var(--onacc);
+      border-color: var(--acc);
+      width: 100%;
+      padding: 9px;
+      font-weight: 600
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: wait
+    }
+
+    .row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 6px 0
+    }
+
+    .sl {
+      display: grid;
+      grid-template-columns: 110px 1fr 56px;
+      align-items: center;
+      gap: 8px;
+      margin: 6px 0
+    }
+
+    .sl output {
+      text-align: right;
+      color: var(--mut);
+      font-variant-numeric: tabular-nums
+    }
+
+    .sl output {
+      cursor: text
+    }
+
+    .sl output input {
+      width: 100%;
+      box-sizing: border-box;
+      font: inherit;
+      text-align: right;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--acc);
+      border-radius: 4px;
+      padding: 1px 3px;
+    }
+
+    .sl output input::-webkit-inner-spin-button,
+    .sl output input::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0
+    }
+
+    input[type=range] {
+      width: 100%;
+      accent-color: var(--acc)
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-height: 130px;
+      overflow: auto
+    }
+
+    .chip {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 7px;
+      font-size: 11px
+    }
+
+    .chip i {
+      width: 13px;
+      height: 13px;
+      border-radius: 3px;
+      border: 1px solid var(--line)
+    }
+
+    .chip.on {
+      border-color: var(--acc);
+      box-shadow: inset 0 0 0 1px var(--acc)
+    }
+
+    .mut {
+      color: var(--mut);
+      font-size: 12px
+    }
+
+    label.ck {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 6px 0
+    }
+
+    input[type=file] {
+      display: none
+    }
+
+    .tool.on {
+      border-color: var(--acc);
+      box-shadow: inset 0 0 0 1px var(--acc)
+    }
+
+    .stage .bg {
+      pointer-events: none
+    }
+
+    .stage .bg.hasimg> :not(.bgimg) {
+      display: none
+    }
+
+    select {
+      font: inherit;
+      background: var(--chip);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 5px
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <div class="main">
+      <div class="view" id="view">
+        <div class="stage" id="stage"></div>
+      </div>
+      <div class="zbar"><span class="mut">Zoom</span><input type="range" id="zoom" min="-300" max="400" step="1"
+          value="0"><output id="zout">100%</output><button id="fit">Fit</button></div>
+    </div>
+    <aside class="panel">
+      <h1>SVG Wiggle Studio</h1>
+      <h3>1 · SVG</h3>
+      <textarea id="src" placeholder="Paste SVG code here…" spellcheck="false"></textarea>
+      <div class="row"><button id="load">Load pasted SVG</button><label class="btn">Open file…<input type="file"
+            id="file" accept=".svg,image/svg+xml,.html,text/*"></label><button id="sample">Sample</button></div>
+      <div class="mut" id="msg"></div>
+
+      <h3>2 · Choose what wiggles</h3>
+      <div class="mut">Click shapes on the canvas to add or remove them. Pink outline = wiggling. Hidden or tiny shapes
+        are easier to grab via colour.</div>
+      <div class="row"><button class="tool on" id="tWig">Wiggle select</button><button class="tool" id="tLay">Layer
+          order</button></div>
+      <div id="layBar" style="display:none">
+        <div class="row"><button id="lUp">▲ Up</button><button id="lDn">▼ Down</button><button
+            id="lTop">Top</button><button id="lBot">Bottom</button></div>
+        <div class="mut"><span id="layCount">0 layers picked</span> · press and drag over shapes to pick them, Shift to
+          add or erase.</div>
+      </div>
+      <button class="tool" id="tPan">✋ Pan</button>
+      <div class="row"><button id="all">Select all</button><button id="none">Clear</button><button
+          id="inv">Invert</button></div>
+      <div class="mut" id="count" style="margin-bottom:6px"></div>
+      <div class="chips" id="chips"></div>
+      <label class="ck"><input type="checkbox" id="outl" checked> Show selection outlines</label>
+
+      <h3>3 · Wiggle settings</h3>
+      <div id="sliders"></div>
+      <div class="row"><button id="pause">Pause</button><button id="reseed">Shuffle now</button></div>
+
+      <h3>Background image (optional)</h3>
+      <div class="mut">Load the original image the SVG was traced from. It replaces the static copy behind the wiggling
+        shapes, so gaps show real colours.</div>
+      <div class="row">
+        <label class="btn">Load image…<input type="file" id="bgfile" accept="image/*"></label>
+        <button id="bgclear">Remove</button>
+        <select id="bgfit">
+          <option value="none">Stretch to SVG frame</option>
+          <option value="meet">Fit (keep ratio)</option>
+          <option value="slice">Fill (crop)</option>
+        </select>
+      </div>
+
+      <h3>4 · Export PNG frames</h3>
+      <div id="exsl"></div>
+      <div class="sl"><span>Format</span><select id="fmt">
+          <option value="gif">Animated GIF</option>
+          <option value="png">PNG frames (.zip)</option>
+        </select><span></span></div>
+      <div class="sl"><span>GIF colour</span><select id="gq">
+          <option value="hi">High (per-frame colours)</option>
+          <option value="std">Standard (shared palette)</option>
+        </select><span></span></div>
+      <label class="ck"><input type="checkbox" id="transp" checked> Transparent background</label>
+      <div class="sl"><span>Background</span><input type="color" id="bgc" value="#050305"><span></span></div>
+      <button class="pri" id="export">Export GIF</button>
+      <div class="mut" id="status" style="margin-top:6px"></div>
+    </aside>
+  </div>
+
+  <script>
+    const NS = 'http://www.w3.org/2000/svg', $ = s => document.querySelector(s);
+    const stage = $('#stage');
+    const P = { freq: .01, oct: 10, scale: 3, wfreq: .0005, wamt: 2, jit: 0, ms: 150, frames: 6, zoom: 1 };
+    const sel = new Set(), orig = {}, prevF = {};
+    const layerSel = new Set();
+    let mode = 'wiggle', fg, bg, ov, defs, W = 400, H = 300, timer, paused = false, hoverId = null, total = 0, groups = new Map();
+    const SAMPLE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#2a2433"/><circle cx="140" cy="150" r="70" fill="#7037BC"/><rect x="210" y="90" width="120" height="120" rx="14" fill="#E4572E"/><path d="M200 40l18 40 44 5-33 29 9 44-38-22-38 22 9-44-33-29 44-5z" fill="#F3C14B"/></svg>`;
+
+    // ---------- sliders ----------
+    function sliders(host, defs_) {
+      defs_.forEach(([k, label, min, max, step]) => {
+        const d = document.createElement('div'); d.className = 'sl';
+        d.innerHTML = `<span></span><input type="range" min="${min}" max="${max}" step="${step}"><output title="Double-click to type a value"></output>`;
+        const [s, r, o] = d.children; r.dataset.k = k; s.textContent = label; r.value = P[k]; o.textContent = P[k];
+        r.oninput = () => { P[k] = +r.value; o.textContent = r.value; onParam(k) };
+        o.ondblclick = () => {
+          if (o.firstElementChild) return;
+          const i = document.createElement('input'); i.type = 'number'; i.step = 'any'; i.value = r.value;
+          let fin = false;
+          const done = ok => {
+            if (fin) return; fin = true;
+            const v = parseFloat(i.value);
+            if (ok && isFinite(v)) { r.value = v; P[k] = +r.value; onParam(k) } // slider clamps to its range and snaps to its step
+            o.textContent = r.value;
+          };
+          i.onkeydown = e => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); e.stopPropagation() };
+          i.onblur = () => done(true);
+          o.replaceChildren(i); i.focus(); i.select();
+        };
+        host.append(d);
+      })
+    }
+    sliders($('#sliders'), [['wamt', 'Warp strength', 0, 100, 1], ['wfreq', 'Warp size (lower = bigger)', .0005, .02, .0005], ['freq', 'Fine frequency (bigger = fuzzy)', .01, .5, .01], ['oct', 'Fine octaves', 1, 10, 1], ['scale', 'Fine distortion', 0, 120, 1], ['jit', 'Position jitter', 0, 30, .5], ['ms', 'Frame time (ms)', 10, 2000, 5]]);
+    sliders($('#exsl'), [['frames', 'Frames', 1, 128, 1], ['zoom', 'Resolution Scale ×', .5, 4, .5]]);
+    function onParam(k) { if (['freq', 'oct', 'scale', 'wfreq', 'wamt'].includes(k)) sel.forEach(updFilter); if (k === 'ms') restart() }
+    function setP(k, v) { const r = document.querySelector(`input[data-k="${k}"]`); r.value = v; P[k] = +r.value; r.nextElementSibling.textContent = r.value }
+
+    // ---------- load ----------
+    function load(text) {
+      try {
+        if (!/xmlns\s*=/.test(text)) text = text.replace(/<svg/i, `<svg xmlns="${NS}"`);
+        const doc = new DOMParser().parseFromString(text.trim(), 'image/svg+xml');
+        const root = doc.documentElement;
+        if (doc.querySelector('parsererror') || root.nodeName.toLowerCase() !== 'svg') throw 0;
+        root.querySelectorAll('script,foreignObject').forEach(n => n.remove());
+        root.querySelectorAll('*').forEach(n => [...n.attributes].forEach(a => { if (/^on/i.test(a.name) || /^\s*javascript:/i.test(a.value)) n.removeAttribute(a.name) }));
+        clearSel(true);
+        layerId = null;
+        fg = document.importNode(root, true);
+        let n = 0; fg.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line').forEach(e => e.dataset.wid = n++); total = n;
+        stage.replaceChildren(fg);
+        if (!fg.viewBox.baseVal || !fg.viewBox.baseVal.width) {
+          let w = parseFloat(fg.getAttribute('width')), h = parseFloat(fg.getAttribute('height'));
+          if (!(w > 0 && h > 0)) { const b = fg.getBBox(); w = b.x + b.width; h = b.y + b.height }
+          fg.setAttribute('viewBox', `0 0 ${w} ${h}`)
+        }
+        const vb = fg.viewBox.baseVal; W = vb.width; H = vb.height;
+        const m = Math.max(W, H); //setP('wfreq', 1.5 / m); setP('wamt', Math.round(m * .03));
+        ['width', 'height', 'style'].forEach(a => fg.removeAttribute(a));
+        bg = fg.cloneNode(true); bg.setAttribute('aria-hidden', 'true'); bg.classList.add('bg');
+        fg.classList.add('fg');
+        ov = document.createElementNS(NS, 'svg'); ov.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.width} ${vb.height}`);
+        const par = fg.getAttribute('preserveAspectRatio'); if (par) ov.setAttribute('preserveAspectRatio', par); ov.classList.add('ov');
+        defs = document.createElementNS(NS, 'defs'); fg.prepend(defs);
+        stage.replaceChildren(bg, fg, ov);
+        applyBgImage();
+        fitView();
+        buildChips(); refresh(); restart(); $('#msg').textContent = ''; $('#src').value = text;
+      } catch (e) { $('#msg').textContent = 'Couldn’t read that as an SVG — check the code is complete.' }
+    }
+    function buildChips() {
+      groups = new Map();
+      fg.querySelectorAll('[data-wid]').forEach(e => {
+        const f = e.getAttribute('fill') || getComputedStyle(e).fill; if (!f || f === 'none') return;
+        const k = f.toLowerCase(); (groups.get(k) || groups.set(k, []).get(k)).push(+e.dataset.wid)
+      });
+      const host = $('#chips'); host.replaceChildren();
+      groups.forEach((ids, k) => {
+        const b = document.createElement('button'); b.className = 'chip'; b.dataset.k = k;
+        const i = document.createElement('i'); i.style.background = k; const t = document.createElement('span'); t.textContent = ids.length;
+        b.append(i, t); b.title = k; b.onclick = () => { const all = ids.every(x => sel.has(x)); ids.forEach(x => all ? delSel(x) : addSel(x)); refresh() }; host.append(b)
+      })
+    }
+
+    // ---------- selection / filters ----------
+    const q = id => fg.querySelector(`[data-wid="${id}"]`);
+    function addSel(id) {
+      if (sel.has(id) || !q(id)) return; const el = q(id);
+      orig[id] = el.getAttribute('transform') || ''; prevF[id] = el.getAttribute('filter');
+      const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e };
+      const f = mk('filter', { id: 'wf-' + id, filterUnits: 'userSpaceOnUse' });
+      f.append(
+        mk('feTurbulence', { type: 'fractalNoise', result: 'n1' }),
+        mk('feDisplacementMap', { in: 'SourceGraphic', in2: 'n1', xChannelSelector: 'R', yChannelSelector: 'G', result: 'warped' }),
+        mk('feTurbulence', { type: 'fractalNoise', result: 'n2' }),
+        mk('feDisplacementMap', { in: 'warped', in2: 'n2', xChannelSelector: 'R', yChannelSelector: 'G' }));
+      defs.append(f); el.setAttribute('filter', `url(#wf-${id})`); sel.add(id); updFilter(id);
+    }
+    function delSel(id) {
+      if (!sel.has(id)) return; const el = q(id);
+      orig[id] ? el.setAttribute('transform', orig[id]) : el.removeAttribute('transform');
+      prevF[id] ? el.setAttribute('filter', prevF[id]) : el.removeAttribute('filter');
+      fg.querySelector('#wf-' + id)?.remove(); sel.delete(id);
+    }
+    function updFilter(id) {
+      const f = fg.querySelector('#wf-' + id); if (!f) return;
+      const b = q(id).getBBox(), pad = Math.max(b.width, b.height) * .4 + P.scale + P.wamt + 4, [n1, d1, n2, d2] = f.children;
+      f.setAttribute('x', b.x - pad); f.setAttribute('y', b.y - pad); f.setAttribute('width', b.width + pad * 2); f.setAttribute('height', b.height + pad * 2);
+      n1.setAttribute('baseFrequency', P.wfreq); n1.setAttribute('numOctaves', 2); d1.setAttribute('scale', P.wamt);
+      n2.setAttribute('baseFrequency', P.freq); n2.setAttribute('numOctaves', P.oct); d2.setAttribute('scale', P.scale);
+    }
+    function clearSel(silent) { [...sel].forEach(delSel); if (!silent) refresh() }
+    const toggle = id => { sel.has(id) ? delSel(id) : addSel(id); refresh() };
+    $('#all').onclick = () => { fg && fg.querySelectorAll('[data-wid]').forEach(e => addSel(+e.dataset.wid)); refresh() };
+    $('#none').onclick = () => clearSel();
+    $('#inv').onclick = () => { fg.querySelectorAll('[data-wid]').forEach(e => { const i = +e.dataset.wid; sel.has(i) ? delSel(i) : addSel(i) }); refresh() };
+    function setMode(m) {
+      mode = m;
+      [['Wig', 'wiggle'], ['Lay', 'layer'], ['Pan', 'pan']].forEach(([k, v]) => $('#t' + k).classList.toggle('on', m === v));
+      $('#layBar').style.display = m === 'layer' ? 'block' : 'none'; updCursor(); refresh();
+    }
+    $('#tPan').onclick = () => setMode('pan');
+    $('#tWig').onclick = () => setMode('wiggle'); $('#tLay').onclick = () => setMode('layer');
+
+    const mat = m => `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f}) `;
+    function place(id, where, ref) {
+      const el = q(id), b = bg.querySelector(`[data-wid="${id}"]`), dest = ref != null ? q(ref).parentNode : fg;
+      if (el.parentNode !== dest) { // moving between groups: bake transform + inherited paint so it looks identical
+        const cs = getComputedStyle(el), mt = mat(dest.getScreenCTM().inverse().multiply(el.parentNode.getScreenCTM()));
+        [el, b].forEach(n => INH.forEach(k => n.style.setProperty(k, cs.getPropertyValue(k))));
+        orig[id] = mt + orig[id];
+        b.setAttribute('transform', mt + (b.getAttribute('transform') || ''));
+        el.setAttribute('transform', orig[id]);
+      }
+      const put = (n, root, r) => where === 'after' ? r.after(n) : where === 'before' ? r.before(n) : where === 'end' ? root.append(n) : root.prepend(n);
+      put(el, fg, ref != null ? q(ref) : null);
+      put(b, bg, ref != null ? bg.querySelector(`[data-wid="${ref}"]`) : null);
+    }
+    const order = () => [...fg.querySelectorAll('[data-wid]')].map(e => +e.dataset.wid);
+    const picked = () => order().filter(i => layerSel.has(i)); // bottom → top
+    function step(dir) {
+      if (!layerSel.size) return;
+      const ids = picked(); if (dir > 0) ids.reverse(); // lead with the shapes at the front of the move
+      ids.forEach(id => { const o = order(), n = o[o.indexOf(id) + dir]; if (n !== undefined && !layerSel.has(n)) place(id, dir > 0 ? 'after' : 'before', n) });
+      refresh();
+    }
+    $('#lUp').onclick = () => step(1);
+    $('#lDn').onclick = () => step(-1);
+    $('#lTop').onclick = () => { picked().forEach(id => place(id, 'end')); refresh() };
+    $('#lBot').onclick = () => { picked().reverse().forEach(id => place(id, 'start')); refresh() };
+    let drag = null;
+    const hit = (x, y) => { const t = document.elementFromPoint(x, y)?.closest('[data-wid]'); return t && fg.contains(t) ? +t.dataset.wid : null };
+    function paint(id) {
+      if (id === null) return; const had = layerSel.has(id);
+      if (drag.mode === 'add' && !had) layerSel.add(id);
+      else if (drag.mode === 'remove' && had) layerSel.delete(id);
+      else return;
+      drawOutlines();
+    }
+    stage.addEventListener('pointerdown', e => {
+      if (mode !== 'layer' || e.button !== 0 || spaceDown) return;
+      const multi = e.shiftKey || e.ctrlKey || e.metaKey, id = hit(e.clientX, e.clientY);
+      if (!multi) layerSel.clear();
+      drag = { x: e.clientX, y: e.clientY, mode: multi && id !== null && layerSel.has(id) ? 'remove' : 'add' };
+      paint(id); drawOutlines();
+    });
+    addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 4));
+      for (let i = 1; i <= n; i++)paint(hit(drag.x + dx * i / n, drag.y + dy * i / n));
+      drag.x = e.clientX; drag.y = e.clientY;
+    });
+    addEventListener('pointerup', () => { drag = null });
+    addEventListener('pointercancel', () => { drag = null });
+    let wdrag = null;
+    function wpaint(id) {
+      if (id === null) return;
+      if (wdrag.mode === 'add' && !sel.has(id)) addSel(id);
+      else if (wdrag.mode === 'remove' && sel.has(id)) delSel(id);
+      else return;
+      refresh();
+    }
+    stage.addEventListener('pointerdown', e => {
+      if (mode !== 'wiggle' || e.button !== 0 || spaceDown) return;
+      const id = hit(e.clientX, e.clientY); if (id === null) return;
+      wdrag = { x: e.clientX, y: e.clientY, mode: sel.has(id) ? 'remove' : 'add' };
+      wpaint(id);
+    });
+    addEventListener('pointermove', e => {
+      if (!wdrag) return;
+      const dx = e.clientX - wdrag.x, dy = e.clientY - wdrag.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 4));
+      for (let i = 1; i <= n; i++) wpaint(hit(wdrag.x + dx * i / n, wdrag.y + dy * i / n));
+      wdrag.x = e.clientX; wdrag.y = e.clientY;
+    });
+    addEventListener('pointerup', () => { wdrag = null });
+    addEventListener('pointercancel', () => { wdrag = null });
+    stage.addEventListener('mousemove', e => { const t = e.target.closest && e.target.closest('[data-wid]'); const id = mode !== 'pan' && !spaceDown && t && fg.contains(t) ? +t.dataset.wid : null; if (id !== hoverId) { hoverId = id; drawOutlines() } });
+    stage.addEventListener('mouseleave', () => { hoverId = null; drawOutlines() });
+
+    // ---------- outlines ----------
+    function outline(id, style) {
+      const el = q(id), m = el.getScreenCTM(), r = fg.getScreenCTM(); if (!m || !r) return;
+      const c = el.cloneNode(false);['id', 'class', 'filter', 'mask', 'clip-path', 'opacity', 'data-wid'].forEach(a => c.removeAttribute(a));
+      const x = r.inverse().multiply(m); c.setAttribute('transform', `matrix(${x.a} ${x.b} ${x.c} ${x.d} ${x.e} ${x.f})`);
+      c.setAttribute('style', `fill:#00ff1a21;vector-effect:non-scaling-stroke;stroke-width:1;${style}`); ov.append(c);
+    }
+    function drawOutlines() {
+      if (!ov) return; ov.replaceChildren();
+      if ($('#outl').checked && sel.size < 400) sel.forEach(id => outline(id, 'stroke:#ff2d95'));
+      if (hoverId !== null) outline(hoverId, 'stroke:#2dd4ff;stroke-dasharray:4 3');
+      if (mode === 'layer') layerSel.forEach(id => q(id) && outline(id, 'stroke:#ffb020;stroke-width:3'));
+      const c = $('#layCount'); if (c) c.textContent = `${layerSel.size} layer${layerSel.size === 1 ? '' : 's'} picked`;
+    }
+    $('#outl').onchange = drawOutlines;
+    function refresh() {
+      $('#count').textContent = `${sel.size} of ${total} shapes wiggling`;
+      document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', groups.get(c.dataset.k).every(x => sel.has(x))));
+      drawOutlines();
+    }
+
+    // ---------- animation ----------
+    function applyPose(root) {
+      sel.forEach(id => {
+        const el = root.querySelector(`[data-wid="${id}"]`); if (!el) return;
+        el.setAttribute('transform', `translate(${(Math.random() - .5) * P.jit} ${(Math.random() - .5) * P.jit}) ${orig[id]}`);
+        root.querySelectorAll(`#wf-${id} feTurbulence`).forEach(n => n.setAttribute('seed', Math.floor(Math.random() * 50000)))
+      })
+    }
+    function tick() { if (!fg) return; applyPose(fg); drawOutlines() }
+    function restart() { clearInterval(timer); if (!paused) timer = setInterval(tick, P.ms) }
+    $('#pause').onclick = e => { paused = !paused; e.target.textContent = paused ? 'Resume' : 'Pause'; restart() };
+    $('#reseed').onclick = tick;
+
+    // ---------- input ----------
+    $('#load').onclick = () => load($('#src').value);
+    $('#sample').onclick = () => load(SAMPLE);
+    $('#file').onchange = async e => { const f = e.target.files[0]; if (f) { let t = await f.text(); const m = t.match(/<svg[\s\S]*<\/svg>/i); load(m ? m[0] : t) } e.target.value = '' };
+    addEventListener('dragover', e => e.preventDefault());
+    addEventListener('drop', async e => {
+      e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return;
+      if (f.type.startsWith('image/') && f.type !== 'image/svg+xml') { setBgFile(f); return }
+      const t = await f.text(); const m = t.match(/<svg[\s\S]*<\/svg>/i); load(m ? m[0] : t);
+    });
+    $('#bgc').oninput = e => stage.style.background = e.target.value;
+    // ---------- background image override ----------
+    let bgURL = null, bgFit = 'none';
+    function applyBgImage() {
+      if (!bg) return;
+      bg.querySelector('.bgimg')?.remove();
+      bg.classList.toggle('hasimg', !!bgURL);
+      if (!bgURL) return;
+      const vb = fg.viewBox.baseVal, im = document.createElementNS(NS, 'image');
+      im.setAttribute('class', 'bgimg');
+      im.setAttribute('href', bgURL);
+      im.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', bgURL);
+      im.setAttribute('x', vb.x); im.setAttribute('y', vb.y); im.setAttribute('width', W); im.setAttribute('height', H);
+      im.setAttribute('preserveAspectRatio', bgFit === 'none' ? 'none' : `xMidYMid ${bgFit}`);
+      bg.prepend(im);
+    }
+    // what the export draws as the background: just the image if there is one, else the static SVG copy
+    function bgSrc() {
+      if (!bgURL) return bg;
+      const c = bg.cloneNode(false); c.append(bg.querySelector('.bgimg').cloneNode()); return c;
+    }
+    function setBgFile(f) {
+      const r = new FileReader();
+      r.onload = () => { bgURL = r.result; applyBgImage() };
+      r.readAsDataURL(f);
+    }
+    $('#bgfile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) setBgFile(f) };
+    $('#bgclear').onclick = () => { bgURL = null; applyBgImage() };
+    $('#bgfit').onchange = e => { bgFit = e.target.value; applyBgImage() };
+
+
+    const view = $('#view'), Z = { z: 1, x: 0, y: 0 }; let spaceDown = false, pan = null, moved = false;
+    function applyView() {
+      stage.style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.z})`;
+      $('#zoom').value = Math.round(Math.log2(Z.z) * 100); $('#zout').textContent = Math.round(Z.z * 100) + '%';
+    }
+    function fitView() {
+      const vw = view.clientWidth, vh = view.clientHeight, s = Math.min((vw - 48) / W, (vh - 48) / H);
+      stage.style.width = W * s + 'px'; stage.style.height = H * s + 'px';
+      Z.z = 1; Z.x = (vw - W * s) / 2; Z.y = (vh - H * s) / 2; applyView();
+    }
+    function zoomAt(nz, cx, cy) {
+      nz = Math.min(16, Math.max(.125, nz));
+      Z.x = cx - (cx - Z.x) * nz / Z.z; Z.y = cy - (cy - Z.y) * nz / Z.z; Z.z = nz; applyView();
+    }
+    $('#zoom').oninput = e => zoomAt(2 ** (+e.target.value / 100), view.clientWidth / 2, view.clientHeight / 2);
+    $('#fit').onclick = fitView;
+    view.addEventListener('wheel', e => {
+      e.preventDefault(); const r = view.getBoundingClientRect();
+      zoomAt(Z.z * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+
+    const updCursor = () => view.classList.toggle('pan', mode === 'pan' || spaceDown);
+    const wantsPan = e => e.button === 1 || (e.button === 0 && (mode === 'pan' || spaceDown));
+    view.addEventListener('pointerdown', e => {
+      if (!wantsPan(e)) return; e.preventDefault();
+      pan = { x: e.clientX, y: e.clientY, d: 0 }; moved = false; view.classList.add('panning');
+    });
+    addEventListener('pointermove', e => {
+      if (!pan) return; const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+      pan.d += Math.abs(dx) + Math.abs(dy); if (pan.d > 3) moved = true;
+      pan.x = e.clientX; pan.y = e.clientY; Z.x += dx; Z.y += dy; applyView();
+    });
+    const endPan = () => { if (!pan) return; pan = null; view.classList.remove('panning'); setTimeout(() => moved = false) };
+    addEventListener('pointerup', endPan); addEventListener('pointercancel', endPan);
+    addEventListener('keydown', e => {
+      if (e.code !== 'Space' || /TEXTAREA|INPUT/.test(e.target.tagName)) return;
+      e.preventDefault(); spaceDown = true; updCursor();
+    });
+    addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; updCursor() } });
+    addEventListener('blur', () => { spaceDown = false; updCursor() });
+    addEventListener('resize', () => { if (Z.z === 1) fitView() });
+
+    // ---------- export ----------
+    const ser = el => { const c = el.cloneNode(true); c.removeAttribute('style'); c.setAttribute('xmlns', NS); c.setAttribute('width', W); c.setAttribute('height', H); return new XMLSerializer().serializeToString(c) };
+    const toImg = xml => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml) });
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    function save(name, blob) {
+      const u = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 4000);
+    }
+    // ---------- GIF encoder ----------
+    function lzw(idx) {
+      const clear = 256, eoi = 257, out = []; let size = 9, maxcode = 511, next = 258, cur = 0, bits = 0; const dict = new Map();
+      const emit = c => {
+        cur |= c << bits; bits += size;
+        while (bits >= 8) { out.push(cur & 255); cur >>>= 8; bits -= 8 }
+        if (next > maxcode && size < 12) { size++; maxcode = (1 << size) - 1 }
+      };
+      emit(clear); let p = idx[0];
+      for (let i = 1; i < idx.length; i++) {
+        const k = idx[i], key = p << 8 | k, v = dict.get(key);
+        if (v !== undefined) { p = v; continue }
+        emit(p);
+        if (next < 4096) dict.set(key, next++);
+        else { emit(clear); dict.clear(); size = 9; maxcode = 511; next = 258 }
+        p = k;
+      }
+      emit(p); emit(eoi); if (bits > 0) out.push(cur & 255);
+      return Uint8Array.from(out);
+    }
+    // Palette for some frames. If they use few enough distinct colours, keep them exactly; otherwise median-cut
+    // on a fine histogram, with each palette colour averaged from the real pixel values.
+    function buildPalette(frames, n) {
+      const ex = new Map(); let fail = false;
+      for (const f of frames) {
+        const d = f.data;
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 128) continue;
+          const k = d[i] << 16 | d[i + 1] << 8 | d[i + 2];
+          if (!ex.has(k)) { if (ex.size >= n) { fail = true; break } ex.set(k, 1) }
+        }
+        if (fail) break;
+      }
+      if (!fail) return { colors: ex.size ? [...ex.keys()].map(k => [k >> 16, (k >> 8) & 255, k & 255]) : [[0, 0, 0]], exact: true };
+      const N = 262144, pop = new Uint32Array(N), sr = new Float64Array(N), sg = new Float64Array(N), sb = new Float64Array(N);
+      const st = 4 * Math.max(1, Math.ceil(frames.length * frames[0].width * frames[0].height / 1.2e7));
+      frames.forEach(f => {
+        const d = f.data;
+        for (let i = 0; i < d.length; i += st) {
+          if (d[i + 3] < 128) continue;
+          const r = d[i], g = d[i + 1], b = d[i + 2], k = (r >> 2) << 12 | (g >> 2) << 6 | (b >> 2);
+          pop[k]++; sr[k] += r; sg[k] += g; sb[k] += b;
+        }
+      });
+      const ch = (k, c) => (k >> (12 - 6 * c)) & 63;
+      const mkBox = ks => {
+        let p = 0; const mn = [63, 63, 63], mx = [0, 0, 0];
+        for (const k of ks) { p += pop[k]; for (let c = 0; c < 3; c++) { const v = ch(k, c); if (v < mn[c]) mn[c] = v; if (v > mx[c]) mx[c] = v } }
+        let c = 0, r = 0; for (let j = 0; j < 3; j++) if (mx[j] - mn[j] >= r) { r = mx[j] - mn[j]; c = j }
+        return { ks, pop: p, c, r };
+      };
+      const all = []; for (let k = 0; k < N; k++) if (pop[k]) all.push(k);
+      const boxes = [mkBox(all)];
+      while (boxes.length < n) {
+        let bi = -1, bs = 0; boxes.forEach((b, i) => { const s = b.ks.length > 1 ? b.pop * (b.r + 1) : 0; if (s > bs) { bs = s; bi = i } });
+        if (bi < 0) break;
+        const b = boxes[bi]; b.ks.sort((x, y) => ch(x, b.c) - ch(y, b.c));
+        let acc = 0, m = 0;
+        for (; m < b.ks.length - 1; m++) { acc += pop[b.ks[m]]; if (acc >= b.pop / 2) break }
+        m = Math.min(m, b.ks.length - 2);
+        boxes.splice(bi, 1, mkBox(b.ks.slice(0, m + 1)), mkBox(b.ks.slice(m + 1)));
+      }
+      return {
+        colors: boxes.map(b => {
+          let p = 0, r = 0, g = 0, l = 0;
+          for (const k of b.ks) { p += pop[k]; r += sr[k]; g += sg[k]; l += sb[k] }
+          p = p || 1; return [r / p, g / p, l / p].map(Math.round);
+        }), exact: false
+      };
+    }
+    // Map every pixel to its nearest palette colour. Ordered (Bayer) dither is only applied to pixels
+    // with no close palette match, and it is position-based, so static areas don't shimmer between frames.
+    function quant(f, w, h, pal, off, tr, spread, cache) {
+      const cs = pal.colors, idx = new Uint8Array(w * h), d = f.data, B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+      const look = (r, g, b) => {
+        const k = r << 16 | g << 8 | b; let c = cache[k];
+        if (c < 0) {
+          let best = 0, bd = 1e9;
+          for (let i = 0; i < cs.length; i++) { const p = cs[i], dr = p[0] - r, dg = p[1] - g, db = p[2] - b, e = 2 * dr * dr + 4 * dg * dg + 3 * db * db; if (e < bd) { bd = e; best = i } }
+          c = cache[k] = (best + off) | (bd <= 12 ? 256 : 0);
+        }
+        return c;
+      };
+      const cl = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
+      for (let y = 0, j = 0; y < h; y++) for (let x = 0; x < w; x++, j++) {
+        const i = j * 4; if (tr && d[i + 3] < 128) { idx[j] = 0; continue }
+        let c = look(d[i], d[i + 1], d[i + 2]);
+        if (spread && !(c & 256)) { const t = (B[(y & 3) << 2 | (x & 3)] / 16 - .469) * spread; c = look(cl(d[i] + t), cl(d[i + 1] + t), cl(d[i + 2] + t)) }
+        idx[j] = c & 255;
+      }
+      return idx;
+    }
+    function makeGIF(frames, w, h, delay, tr, hi) {
+      const off = tr ? 1 : 0, n = 256 - off, u16 = v => [v & 255, (v >> 8) & 255], parts = [];
+      const palBytes = cs => { const p = new Uint8Array(768); cs.forEach((c, i) => p.set(c, (i + off) * 3)); return p };
+      const shared = hi ? null : buildPalette(frames, n);
+      parts.push(Uint8Array.from([71, 73, 70, 56, 57, 97, ...u16(w), ...u16(h), hi ? 0x70 : 0xF7, 0, 0]));
+      if (!hi) parts.push(palBytes(shared.colors));
+      parts.push(Uint8Array.from([0x21, 0xFF, 0x0B, ...'NETSCAPE2.0'.split('').map(c => c.charCodeAt(0)), 3, 1, 0, 0, 0])); // loop forever
+      const cache = new Int16Array(1 << 24).fill(-1);
+      for (const f of frames) {
+        const pal = hi ? buildPalette([f], n) : shared;
+        if (hi) cache.fill(-1);
+        const idx = quant(f, w, h, pal, off, tr, hi && !pal.exact ? 10 : 0, cache);
+        const raw = lzw(idx), blocks = new Uint8Array(raw.length + Math.ceil(raw.length / 255) + 1); let o = 0;
+        for (let i = 0; i < raw.length; i += 255) { const m = Math.min(255, raw.length - i); blocks[o++] = m; blocks.set(raw.subarray(i, i + m), o); o += m }
+        parts.push(Uint8Array.from([0x21, 0xF9, 4, (2 << 2) | (tr ? 1 : 0), ...u16(delay), 0, 0, 0x2C, 0, 0, 0, 0, ...u16(w), ...u16(h), hi ? 0x87 : 0]));
+        if (hi) parts.push(palBytes(pal.colors));
+        parts.push(Uint8Array.of(8), blocks);
+      }
+      parts.push(Uint8Array.of(0x3B));
+      return new Blob(parts, { type: 'image/gif' });
+    }
+    $('#export').onclick = async () => {
+      const st = $('#status'), btn = $('#export'), gif = $('#fmt').value === 'gif';
+      if (!fg) { st.textContent = 'Load an SVG first.'; return }
+      if (!sel.size) { st.textContent = 'Select at least one shape to wiggle.'; return }
+      btn.disabled = true;
+      try {
+        const cv = document.createElement('canvas'), s = P.zoom; cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+        const ctx = cv.getContext('2d', { willReadFrequently: true }), bgImg = await toImg(ser(bgSrc())), files = [], frames = [];
+        for (let i = 0; i < P.frames; i++) {
+          st.textContent = `Rendering frame ${i + 1}/${P.frames}…`;
+          const c = fg.cloneNode(true); applyPose(c);
+          const img = await toImg(ser(c));
+          ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+          if (!$('#transp').checked) { ctx.fillStyle = $('#bgc').value; ctx.fillRect(0, 0, cv.width, cv.height) }
+          ctx.setTransform(s, 0, 0, s, 0, 0); ctx.drawImage(bgImg, 0, 0, W, H); ctx.drawImage(img, 0, 0, W, H);
+          if (gif) frames.push(ctx.getImageData(0, 0, cv.width, cv.height));
+          else files.push([`frame_${String(i + 1).padStart(3, '0')}.png`, await new Promise(r => cv.toBlob(r, 'image/png'))]);
+        }
+        if (gif) {
+          st.textContent = 'Encoding GIF…'; await wait(30); // let the status text paint first
+          save('wiggle.gif', makeGIF(frames, cv.width, cv.height, Math.max(2, Math.round(P.ms / 10)), $('#transp').checked, $('#gq').value === 'hi'));
+          st.textContent = `Done — ${frames.length}-frame GIF, ${P.ms} ms per frame.`;
+        } else {
+          if (window.JSZip) {
+            const z = new JSZip(); files.forEach(([n, b]) => z.file(n, b));
+            save('wiggle-frames.zip', await z.generateAsync({ type: 'blob' }));
+          } else {
+            for (const [n, b] of files) { save(n, b); await wait(400) }
+          }
+          st.textContent = `Done — ${files.length} frames exported.`;
+        }
+      } catch (e) { st.textContent = 'Export failed' + (e && e.message ? ': ' + e.message : '.') }
+      btn.disabled = false;
+    };
+
+    load(SAMPLE);
+  </script>
+</body>
+
+</html>
