@@ -328,13 +328,14 @@
       <div class="mut" id="msg"></div>
 
       <h3>2 · Choose what wiggles</h3>
-      <div class="mut">Click shapes on the canvas to add or remove them. Pink outline = wiggling. Hidden or tiny shapes
-        are easier to grab via colour.</div>
+      <div class="mut">Click shapes on the canvas to add or remove them. Drag to select multiple. Pink outline = wiggling. Hidden or tiny shapes
+        are easier to grab via color.</div>
       <div class="row"><button class="tool on" id="tWig">Wiggle select</button><button class="tool" id="tLay">Layer
           order</button></div>
       <div id="layBar" style="display:none">
         <div class="row"><button id="lUp">▲ Up</button><button id="lDn">▼ Down</button><button
             id="lTop">Top</button><button id="lBot">Bottom</button></div>
+        <button id="lFromW" title="Copy the wiggle selection into the layer pick (Shift: add to it)">Pick wiggling</button>
         <div class="mut"><span id="layCount">0 layers picked</span> · press and drag over shapes to pick them, Shift to
           add or erase.</div>
       </div>
@@ -351,7 +352,7 @@
 
       <h3>Background image (optional)</h3>
       <div class="mut">Load the original image the SVG was traced from. It replaces the static copy behind the wiggling
-        shapes, so gaps show real colours.</div>
+        shapes, so gaps show real colors.</div>
       <div class="row">
         <label class="btn">Load image…<input type="file" id="bgfile" accept="image/*"></label>
         <button id="bgclear">Remove</button>
@@ -368,8 +369,8 @@
           <option value="gif">Animated GIF</option>
           <option value="png">PNG frames (.zip)</option>
         </select><span></span></div>
-      <div class="sl"><span>GIF colour</span><select id="gq">
-          <option value="hi">High (per-frame colours)</option>
+      <div class="sl"><span>GIF color</span><select id="gq">
+          <option value="hi">High (per-frame colors)</option>
           <option value="std">Standard (shared palette)</option>
         </select><span></span></div>
       <label class="ck"><input type="checkbox" id="transp" checked> Transparent background</label>
@@ -530,6 +531,7 @@
     $('#lDn').onclick = () => step(-1);
     $('#lTop').onclick = () => { picked().forEach(id => place(id, 'end')); refresh() };
     $('#lBot').onclick = () => { picked().reverse().forEach(id => place(id, 'start')); refresh() };
+    $('#lFromW').onclick = e => { if (!e.shiftKey) layerSel.clear(); sel.forEach(id => layerSel.add(id)); refresh() };
     let drag = null;
     const hit = (x, y) => { const t = document.elementFromPoint(x, y)?.closest('[data-wid]'); return t && fg.contains(t) ? +t.dataset.wid : null };
     function paint(id) {
@@ -726,8 +728,8 @@
       emit(p); emit(eoi); if (bits > 0) out.push(cur & 255);
       return Uint8Array.from(out);
     }
-    // Palette for some frames. If they use few enough distinct colours, keep them exactly; otherwise median-cut
-    // on a fine histogram, with each palette colour averaged from the real pixel values.
+    // Palette for some frames. If they use few enough distinct colors, keep them exactly; otherwise median-cut
+    // on a fine histogram, with each palette color averaged from the real pixel values.
     function buildPalette(frames, n) {
       const ex = new Map(); let fail = false;
       for (const f of frames) {
@@ -776,7 +778,7 @@
         }), exact: false
       };
     }
-    // Map every pixel to its nearest palette colour. Ordered (Bayer) dither is only applied to pixels
+    // Map every pixel to its nearest palette color. Ordered (Bayer) dither is only applied to pixels
     // with no close palette match, and it is position-based, so static areas don't shimmer between frames.
     function quant(f, w, h, pal, off, tr, spread, cache) {
       const cs = pal.colors, idx = new Uint8Array(w * h), d = f.data, B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
