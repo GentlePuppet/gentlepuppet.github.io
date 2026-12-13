@@ -375,18 +375,19 @@ li[class*="containerDefault"] > div:has(a[role="link"][aria-label*="(voice chann
 /* │  ╚██████╔╝███████║███████╗██║  ██║    ██║  ██║╚██████╗╚██████╗╚██████╔╝╚██████╔╝██║ ╚████║   ██║     │ */
 /* │   ╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═╝    ╚═╝  ╚═╝ ╚═════╝ ╚═════╝ ╚═════╝  ╚═════╝ ╚═╝  ╚═══╝   ╚═╝     │ */
 /* └──────────────────────────────────────────────────────────────────────────────────────────────────────┘ */
-.density-compact [aria-label*="User status"] {left: 64px !important;}
-.density-default [aria-label*="User status"] {left: 72px !important;}
-.density-cozy [aria-label*="User status"] {left: 80px !important;}
+[aria-label*="User status"]>* {
+	border-radius: 0% !important;
+}
 [aria-label*="User status"]{
-	--thiswidth2: calc(var(--channels-width, 200px) + 5px);
+	--thiswidth2: calc(var(--channels-width, 200px) + 65px);
+	--thiswidth: calc(var(--thiswidth2, 200px) - 15px);
 	max-width: var(--thiswidth2) !important;
 	width: var(--thiswidth2) !important;
 	border-radius: 0% !important;
 	bottom: 0px !important;
+	left: 0px !important;
 }
 [aria-label*="User status"]>[class*="activityPanel"] {
-	--thiswidth: calc(var(--channels-width, 200px) - 10px);
 	max-width: var(--thiswidth) !important;
 	width: var(--thiswidth) !important;
 	margin: 0px 0px 0px 0px;
@@ -400,12 +401,15 @@ li[class*="containerDefault"] > div:has(a[role="link"][aria-label*="(voice chann
 	z-index: 50 !important;
 	gap: 0px;
 }
+[aria-label*="User status"] video{
+	transform: scale(1.3);
+    transform-origin: bottom right;
+}
 [aria-label*="User status"]>[class*="container"]>[class*="avatarWrapper"] {
-	max-width: calc(var(--channels-width, 200px) - 80px);
+	max-width: calc(var(--thiswidth2, 200px) - 85px);
 }
 [aria-label*="User status"] > [class*="container"],
 [aria-label*="User status"] > * {
-	border-radius: 0% !important;
 	max-height: fit-content !important;
 }
 [class*="accountDetails"] {
@@ -452,7 +456,7 @@ li[class*="containerDefault"] > div:has(a[role="link"][aria-label*="(voice chann
 	line-height: 18px !important;
 	margin-left: 2px !important;
 	margin-right: 5px !important;
-	max-width: calc(var(--channels-width, 200px) - 110px) !important;
+	max-width: calc(var(--thiswidth2, 200px) - 115px) !important;
 }
 
 /* -- Fix the sharescreen icon being too small -- */
