@@ -242,6 +242,11 @@
       accent-color: var(--acc)
     }
 
+    .gbox { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px; margin: 6px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg) }
+    .gb { width: 28px; height: 28px; padding: 0; border-radius: 50%; font-weight: 600; border: 2px solid var(--gc); background: transparent; color: var(--ink) }
+    .gb.on { background: var(--gc); color: #111 }
+    .gbox .gx { margin-left: auto; font-size: 11px }
+
     .chips {
       display: flex;
       flex-wrap: wrap;
@@ -328,7 +333,7 @@
       <div class="mut" id="msg"></div>
 
       <h3>2 · Choose what wiggles</h3>
-      <div class="mut">Click shapes on the canvas to add or remove them. Drag to select multiple. Pink outline = wiggling. Hidden or tiny shapes
+      <div class="mut">Click shapes on the canvas to add or remove them. Drag to select multiple. Outline colour = its wiggle group. Shapes you select join the active group (section 3); clicking a shape from another group moves it to the active one. Hidden or tiny shapes
         are easier to grab via color.</div>
       <div class="row"><button class="tool on" id="tWig">Wiggle select</button><button class="tool" id="tLay">Layer
           order</button></div>
@@ -347,6 +352,8 @@
       <label class="ck"><input type="checkbox" id="outl" checked> Show selection outlines</label>
 
       <h3>3 · Wiggle settings</h3>
+      <div class="gbox"><span id="glist" style="display:contents"></span><button class="gb" id="gadd" style="--gc:var(--mut)" title="New group (starts with a copy of the current settings)">+</button><button class="gx" id="gdel" title="Delete this group (its shapes move to the first remaining group)">Delete group</button></div>
+      <div class="mut" id="gtitle" style="margin-bottom:4px"></div>
       <div id="sliders"></div>
       <div class="row"><button id="pause">Pause</button><button id="reseed">Shuffle now</button></div>
 
@@ -415,8 +422,40 @@
     }
     sliders($('#sliders'), [['wamt', 'Warp strength', 0, 100, 1], ['wfreq', 'Warp size (lower = bigger)', .0005, .02, .0005], ['freq', 'Fine frequency (bigger = fuzzy)', .01, .5, .01], ['oct', 'Fine octaves', 1, 10, 1], ['scale', 'Fine distortion', 0, 120, 1], ['jit', 'Position jitter', 0, 30, .5], ['ms', 'Frame time (ms)', 10, 2000, 5]]);
     sliders($('#exsl'), [['frames', 'Frames', 1, 128, 1], ['zoom', 'Resolution Scale ×', .5, 4, .5]]);
-    function onParam(k) { if (['freq', 'oct', 'scale', 'wfreq', 'wamt'].includes(k)) sel.forEach(updFilter); if (k === 'ms') restart() }
-    function setP(k, v) { const r = document.querySelector(`input[data-k="${k}"]`); r.value = v; P[k] = +r.value; r.nextElementSibling.textContent = r.value }
+    function onParam(k) { if (GK.includes(k)) { G.get(ag).p[k] = P[k]; if (k !== 'jit') sel.forEach(id => { if (gOf[id] === ag) updFilter(id) }) } if (k === 'ms') restart() }
+    function setP(k, v) { const r = document.querySelector(`input[data-k="${k}"]`); r.value = v; P[k] = +r.value; r.nextElementSibling.textContent = r.value; if (GK.includes(k) && G.has(ag)) G.get(ag).p[k] = P[k] }
+
+    // ---------- wiggle groups ----------
+    // Each group owns the wiggle settings in GK; P always mirrors the ACTIVE group's values (plus the global ms/frames/zoom).
+    const GK = ['wamt', 'wfreq', 'freq', 'oct', 'scale', 'jit'], GC = ['#ff2d95', '#2dd4ff', '#ffb020', '#7cff6b', '#b48cff', '#ff6b4a', '#2dffc4', '#f0e040'];
+    const G = new Map(), gOf = {}; let ag = 1, gSeq = 0;
+    const gp = id => (G.get(gOf[id]) || G.get(ag)).p, gcol = id => (G.get(gOf[id]) || G.get(ag)).color;
+    function addGroup(from) {
+      const id = ++gSeq, p = {}; GK.forEach(k => p[k] = from[k]);
+      G.set(id, { id, color: GC[(id - 1) % GC.length], p }); ag = id;
+    }
+    function loadGroupUI() {
+      const g = G.get(ag);
+      GK.forEach(k => { const r = document.querySelector(`input[data-k="${k}"]`); r.value = g.p[k]; P[k] = +r.value; r.nextElementSibling.textContent = r.value });
+      renderGroups();
+    }
+    function renderGroups() {
+      const host = $('#glist'); host.replaceChildren();
+      G.forEach(g => {
+        const b = document.createElement('button'); b.className = 'gb' + (g.id === ag ? ' on' : ''); b.style.setProperty('--gc', g.color);
+        b.textContent = g.id; b.title = 'Group ' + g.id; b.onclick = () => { ag = g.id; loadGroupUI(); drawOutlines() }; host.append(b);
+      });
+      const n = Object.values(gOf).filter(v => v === ag).length;
+      $('#gtitle').textContent = `Editing group ${ag} · ${n} shape${n === 1 ? '' : 's'}`;
+      $('#gdel').disabled = G.size < 2;
+    }
+    $('#gadd').onclick = () => { addGroup(G.get(ag).p); loadGroupUI() };
+    $('#gdel').onclick = () => {
+      if (G.size < 2) return; const dead = ag; G.delete(dead); ag = [...G.keys()][0];
+      for (const id in gOf) if (gOf[id] === dead) gOf[id] = ag;
+      sel.forEach(updFilter); loadGroupUI(); drawOutlines();
+    };
+    addGroup(P); renderGroups();
 
     // ---------- load ----------
     function load(text) {
@@ -468,7 +507,9 @@
     // ---------- selection / filters ----------
     const q = id => fg.querySelector(`[data-wid="${id}"]`);
     function addSel(id) {
-      if (sel.has(id) || !q(id)) return; const el = q(id);
+      if (!q(id)) return;
+      if (sel.has(id)) { if (gOf[id] !== ag) { gOf[id] = ag; updFilter(id) } return } // already wiggling in another group: move it to the active one
+      const el = q(id);
       orig[id] = el.getAttribute('transform') || ''; prevF[id] = el.getAttribute('filter');
       const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e };
       const f = mk('filter', { id: 'wf-' + id, filterUnits: 'userSpaceOnUse' });
@@ -477,20 +518,20 @@
         mk('feDisplacementMap', { in: 'SourceGraphic', in2: 'n1', xChannelSelector: 'R', yChannelSelector: 'G', result: 'warped' }),
         mk('feTurbulence', { type: 'fractalNoise', result: 'n2' }),
         mk('feDisplacementMap', { in: 'warped', in2: 'n2', xChannelSelector: 'R', yChannelSelector: 'G' }));
-      defs.append(f); el.setAttribute('filter', `url(#wf-${id})`); sel.add(id); updFilter(id);
+      defs.append(f); el.setAttribute('filter', `url(#wf-${id})`); sel.add(id); gOf[id] = ag; updFilter(id);
     }
     function delSel(id) {
       if (!sel.has(id)) return; const el = q(id);
       orig[id] ? el.setAttribute('transform', orig[id]) : el.removeAttribute('transform');
       prevF[id] ? el.setAttribute('filter', prevF[id]) : el.removeAttribute('filter');
-      fg.querySelector('#wf-' + id)?.remove(); sel.delete(id);
+      fg.querySelector('#wf-' + id)?.remove(); sel.delete(id); delete gOf[id];
     }
     function updFilter(id) {
       const f = fg.querySelector('#wf-' + id); if (!f) return;
-      const b = q(id).getBBox(), pad = Math.max(b.width, b.height) * .4 + P.scale + P.wamt + 4, [n1, d1, n2, d2] = f.children;
+      const p = gp(id), b = q(id).getBBox(), pad = Math.max(b.width, b.height) * .4 + p.scale + p.wamt + 4, [n1, d1, n2, d2] = f.children;
       f.setAttribute('x', b.x - pad); f.setAttribute('y', b.y - pad); f.setAttribute('width', b.width + pad * 2); f.setAttribute('height', b.height + pad * 2);
-      n1.setAttribute('baseFrequency', P.wfreq); n1.setAttribute('numOctaves', 2); d1.setAttribute('scale', P.wamt);
-      n2.setAttribute('baseFrequency', P.freq); n2.setAttribute('numOctaves', P.oct); d2.setAttribute('scale', P.scale);
+      n1.setAttribute('baseFrequency', p.wfreq); n1.setAttribute('numOctaves', 2); d1.setAttribute('scale', p.wamt);
+      n2.setAttribute('baseFrequency', p.freq); n2.setAttribute('numOctaves', p.oct); d2.setAttribute('scale', p.scale);
     }
     function clearSel(silent) { [...sel].forEach(delSel); if (!silent) refresh() }
     const toggle = id => { sel.has(id) ? delSel(id) : addSel(id); refresh() };
@@ -559,15 +600,15 @@
     let wdrag = null;
     function wpaint(id) {
       if (id === null) return;
-      if (wdrag.mode === 'add' && !sel.has(id)) addSel(id);
-      else if (wdrag.mode === 'remove' && sel.has(id)) delSel(id);
+      if (wdrag.mode === 'add' && !(sel.has(id) && gOf[id] === ag)) addSel(id);
+      else if (wdrag.mode === 'remove' && sel.has(id) && gOf[id] === ag) delSel(id);
       else return;
       refresh();
     }
     stage.addEventListener('pointerdown', e => {
       if (mode !== 'wiggle' || e.button !== 0 || spaceDown) return;
       const id = hit(e.clientX, e.clientY); if (id === null) return;
-      wdrag = { x: e.clientX, y: e.clientY, mode: sel.has(id) ? 'remove' : 'add' };
+      wdrag = { x: e.clientX, y: e.clientY, mode: sel.has(id) && gOf[id] === ag ? 'remove' : 'add' };
       wpaint(id);
     });
     addEventListener('pointermove', e => {
@@ -590,7 +631,7 @@
     }
     function drawOutlines() {
       if (!ov) return; ov.replaceChildren();
-      if ($('#outl').checked && sel.size < 400) sel.forEach(id => outline(id, 'stroke:#ff2d95'));
+      if ($('#outl').checked && sel.size < 400) sel.forEach(id => outline(id, 'stroke:' + gcol(id)));
       if (hoverId !== null) outline(hoverId, 'stroke:#2dd4ff;stroke-dasharray:4 3');
       if (mode === 'layer') layerSel.forEach(id => q(id) && outline(id, 'stroke:#ffb020;stroke-width:3'));
       const c = $('#layCount'); if (c) c.textContent = `${layerSel.size} layer${layerSel.size === 1 ? '' : 's'} picked`;
@@ -599,14 +640,14 @@
     function refresh() {
       $('#count').textContent = `${sel.size} of ${total} shapes wiggling`;
       document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', groups.get(c.dataset.k).every(x => sel.has(x))));
-      drawOutlines();
+      renderGroups(); drawOutlines();
     }
 
     // ---------- animation ----------
     function applyPose(root) {
       sel.forEach(id => {
         const el = root.querySelector(`[data-wid="${id}"]`); if (!el) return;
-        el.setAttribute('transform', `translate(${(Math.random() - .5) * P.jit} ${(Math.random() - .5) * P.jit}) ${orig[id]}`);
+        el.setAttribute('transform', `translate(${(Math.random() - .5) * gp(id).jit} ${(Math.random() - .5) * gp(id).jit}) ${orig[id]}`);
         root.querySelectorAll(`#wf-${id} feTurbulence`).forEach(n => n.setAttribute('seed', Math.floor(Math.random() * 50000)))
       })
     }
